@@ -23,4 +23,6 @@ november 20th: I now need to make pomodoro and started ideated
 
 november 23rd: worked on the canva storyboard
 
-novemebr 25th: changed port to 6769
+novemebr 25th: changed port to 6769. Listened to rachmanioff's violin concerto.
+
+november 26th: did my englsih, listened to mendellsohn's violin concerto and schuburt's death and the maiden.

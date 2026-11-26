@@ -1,28 +1,9 @@
-
-const STORAGE_KEY = "sessions";
-
-function loadSessions() {
-  try {
-    return JSON.parse(localStorage.getItem(STORAGE_KEY)) || [];
-  } catch {
-    return [];
-  }
-}
-
-function saveSessions(sessions) {
-  localStorage.setItem(STORAGE_KEY, JSON.stringify(sessions));
-}
-
+let me = null;
+let sessions = [];
+const isRunning = () => sessions.length > 0 && sessions.at(-1).end === null;
 
 function todayTotal(sessions, now) {
-  const midnight = new Date(now).setHours(0, 0, 0, 0);
-  let total = 0;
-  for (const s of sessions) {
-    const start = Math.max(s.start, midnight);
-    const end = s.end ?? now;
-    if (end > start) total += end - start;
-  }
-  return total;
+  return timeIn(sessions, new Date(now).setHours(0, 0, 0, 0), now);
 }
 
 function format(ms) {
@@ -31,34 +12,69 @@ function format(ms) {
   return `${pad(Math.floor(secs / 3600))}:${pad(Math.floor(secs / 60) % 60)}:${pad(secs % 60)}`;
 }
 
-const display = document.getElementById("display");
-const toggle = document.getElementById("toggle");
-const timer = document.querySelector(".timer");
+const toggle = $("toggle");
 
-let sessions = loadSessions();
-const isRunning = () => sessions.length > 0 && sessions.at(-1).end === null;
+async function loadSessions() {
+  const midnight = new Date().setHours(0, 0, 0, 0);
+  sessions = await api(`/api/users/${me.id}/sessions?from=${midnight}`);
+  render();
+}
 
 function render() {
   const text = format(todayTotal(sessions, Date.now()));
-  display.textContent = text;
+  $("display").textContent = text;
   document.title = isRunning() ? `${text} · timmer` : "timmer";
-  timer.classList.toggle("running", isRunning());
+  views.timer.classList.toggle("running", isRunning());
   toggle.setAttribute("aria-label", isRunning() ? "Pause" : "Start");
 }
 
-toggle.addEventListener("click", () => {
-  if (isRunning()) sessions.at(-1).end = Date.now();
-  else sessions.push({ start: Date.now(), end: null });
-  saveSessions(sessions);
-  render();
-});
-
-window.addEventListener("storage", (e) => {
-  if (e.key === STORAGE_KEY) {
-    sessions = loadSessions();
-    render();
+toggle.addEventListener("click", async () => {
+  toggle.disabled = true;
+  try {
+    await api("/api/timer/toggle", { method: "POST" });
+    await loadSessions();
+  } finally {
+    toggle.disabled = false;
   }
 });
 
-render();
+$("open-stats").addEventListener("click", openStats);
+
+$("settings").addEventListener("click", async () => {
+  if (!confirm(`Log out of ${me.username}?`)) return;
+  await api("/api/logout", { method: "POST" });
+  me = null;
+  sessions = [];
+  render();
+  show("login");
+});
+
+window.addEventListener("focus", () => me && loadSessions());
+
+const loginForm = views.login;
+
+loginForm.addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const action = e.submitter?.value || "login";
+  const res = await fetch(`/api/${action}`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(Object.fromEntries(new FormData(loginForm))),
+  });
+  if (!res.ok) {
+    $("login-error").textContent = (await res.json()).error;
+    return;
+  }
+  loginForm.reset();
+  $("login-error").textContent = "";
+  enterApp();
+});
+
+async function enterApp() {
+  me = await api("/api/me");
+  await loadSessions();
+  await show("timer");
+}
+
+enterApp();
 setInterval(render, 250);

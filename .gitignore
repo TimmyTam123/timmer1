@@ -138,3 +138,6 @@ dist
 #Node Core
 node_modules/
 
+
+# Local database (contains password hashes)
+database/timmer.db*

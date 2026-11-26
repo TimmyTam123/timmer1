@@ -1,13 +1,173 @@
 const path = require("path");
+const fs = require("fs");
+const crypto = require("crypto");
+const { DatabaseSync } = require("node:sqlite");
 const express = require("express");
+const db = new DatabaseSync(process.env.DB_PATH || path.join(__dirname, "database/timmer.db"));
+db.exec("PRAGMA foreign_keys = ON; PRAGMA journal_mode = WAL;");
+db.exec(fs.readFileSync(path.join(__dirname, "database/schema.sql"), "utf8"));
+
+function hashPassword(password) {
+  const salt = crypto.randomBytes(16).toString("hex");
+  return `${salt}:${crypto.scryptSync(password, salt, 64).toString("hex")}`;
+}
+
+function checkPassword(password, stored) {
+  const [salt, hash] = stored.split(":");
+  return crypto.timingSafeEqual(Buffer.from(hash, "hex"), crypto.scryptSync(password, salt, 64));
+}
+
+const sha256 = (s) => crypto.createHash("sha256").update(s).digest("hex");
+const LOGIN_DAYS = 30;
+
+function startLogin(res, userId) {
+  const token = crypto.randomBytes(32).toString("hex");
+  db.prepare("INSERT INTO login_sessions (token_hash, user_id, expires_at) VALUES (?, ?, ?)").run(
+    sha256(token),
+    userId,
+    Date.now() + LOGIN_DAYS * 86400000,
+  );
+  res.cookie("token", token, { httpOnly: true, sameSite: "lax", maxAge: LOGIN_DAYS * 86400000 });
+}
+
+const tokenFrom = (req) => /(?:^|;\s*)token=([a-f0-9]{64})/.exec(req.headers.cookie || "")?.[1];
+
+function requireLogin(req, res, next) {
+  const token = tokenFrom(req);
+  req.user =
+    token &&
+    db
+      .prepare(
+        `SELECT u.id, u.username, u.display_name FROM login_sessions s
+         JOIN users u ON u.id = s.user_id
+         WHERE s.token_hash = ? AND s.expires_at > ?`,
+      )
+      .get(sha256(token), Date.now());
+  if (!req.user) return res.status(401).json({ error: "Not logged in" });
+  next();
+}
+
 const app = express();
+app.use(express.json());
 app.use(express.static(path.join(__dirname, "public")));
 
 app.get("/", function (req, res) {
   res.sendFile(path.join(__dirname, "public/index.html"));
 });
-app.listen(6769, () =>
+
+app.post("/api/register", (req, res) => {
+  const { username, password } = req.body;
+  const displayName = String(req.body.displayName || username || "").trim();
+  if (!/^[a-zA-Z0-9_]{3,20}$/.test(username || ""))
+    return res.status(400).json({ error: "Username must be 3–20 letters, numbers or _" });
+  if (typeof password !== "string" || password.length < 8)
+    return res.status(400).json({ error: "Password must be at least 8 characters" });
+  if (displayName.length > 40) return res.status(400).json({ error: "Name is too long" });
+
+  try {
+    const { lastInsertRowid } = db
+      .prepare("INSERT INTO users (username, display_name, password_hash, created_at) VALUES (?, ?, ?, ?)")
+      .run(username, displayName, hashPassword(password), Date.now());
+    startLogin(res, lastInsertRowid);
+    res.status(201).json({ ok: true });
+  } catch (e) {
+    if (e.code === "ERR_SQLITE_ERROR" && /UNIQUE/.test(e.message))
+      return res.status(409).json({ error: "That username is taken" });
+    throw e;
+  }
+});
+
+app.post("/api/login", (req, res) => {
+  const { username, password } = req.body;
+  const user = db.prepare("SELECT id, password_hash FROM users WHERE username = ?").get(String(username || ""));
+  if (!user || typeof password !== "string" || !checkPassword(password, user.password_hash))
+    return res.status(401).json({ error: "Wrong username or password" });
+  startLogin(res, user.id);
+  res.json({ ok: true });
+});
+
+app.post("/api/logout", (req, res) => {
+  const token = tokenFrom(req);
+  if (token) db.prepare("DELETE FROM login_sessions WHERE token_hash = ?").run(sha256(token));
+  res.clearCookie("token").json({ ok: true });
+});
+
+app.get("/api/me", requireLogin, (req, res) => res.json(req.user));
+app.post("/api/timer/toggle", requireLogin, (req, res) => {
+  const now = Date.now();
+  const stopped = db
+    .prepare("UPDATE stopwatch_sessions SET end_at = ? WHERE user_id = ? AND end_at IS NULL")
+    .run(now, req.user.id);
+  if (stopped.changes === 0) {
+    try {
+      db.prepare("INSERT INTO stopwatch_sessions (user_id, start_at) VALUES (?, ?)").run(req.user.id, now);
+    } catch {
+    }
+  }
+  res.json({ ok: true });
+});
+
+app.get("/api/users/:id/sessions", requireLogin, (req, res) => {
+  const from = Number(req.query.from) || 0;
+  const to = Number(req.query.to) || Number.MAX_SAFE_INTEGER;
+  const rows = db
+    .prepare(
+      `SELECT start_at AS start, end_at AS end FROM stopwatch_sessions
+       WHERE user_id = ? AND start_at < ? AND (end_at IS NULL OR end_at > ?)
+       ORDER BY start_at`,
+    )
+    .all(Number(req.params.id), to, from);
+  res.json(rows);
+});
+
+app.get("/api/users", requireLogin, (req, res) => {
+  const search = String(req.query.search || "").trim();
+  const select = `SELECT u.id, u.username, u.display_name,
+                    EXISTS (SELECT 1 FROM bookmarks WHERE user_id = ? AND target_id = u.id) AS bookmarked
+                  FROM users u`;
+  const rows = search
+    ? db
+        .prepare(`${select} WHERE u.id != ? AND (u.username LIKE ? OR u.display_name LIKE ?) ORDER BY u.username LIMIT 20`)
+        .all(req.user.id, req.user.id, `%${search}%`, `%${search}%`)
+    : db
+        .prepare(`${select} JOIN bookmarks b ON b.target_id = u.id AND b.user_id = ? ORDER BY b.created_at`)
+        .all(req.user.id, req.user.id);
+  res.json(rows);
+});
+
+app.get("/api/users/:id", requireLogin, (req, res) => {
+  const user = db
+    .prepare(
+      `SELECT id, username, display_name,
+         EXISTS (SELECT 1 FROM bookmarks WHERE user_id = ? AND target_id = users.id) AS bookmarked
+       FROM users WHERE id = ?`,
+    )
+    .get(req.user.id, Number(req.params.id));
+  if (!user) return res.status(404).json({ error: "No such user" });
+  res.json(user);
+});
+
+app.put("/api/bookmarks/:id", requireLogin, (req, res) => {
+  const target = Number(req.params.id);
+  if (target === req.user.id) return res.status(400).json({ error: "You can't bookmark yourself" });
+  if (!db.prepare("SELECT 1 FROM users WHERE id = ?").get(target))
+    return res.status(404).json({ error: "No such user" });
+  db.prepare("INSERT OR IGNORE INTO bookmarks (user_id, target_id, created_at) VALUES (?, ?, ?)").run(
+    req.user.id,
+    target,
+    Date.now(),
+  );
+  res.json({ ok: true });
+});
+
+app.delete("/api/bookmarks/:id", requireLogin, (req, res) => {
+  db.prepare("DELETE FROM bookmarks WHERE user_id = ? AND target_id = ?").run(req.user.id, Number(req.params.id));
+  res.json({ ok: true });
+});
+
+const PORT = process.env.PORT || 6769;
+app.listen(PORT, () =>
   console.log(
-    "Server is running on Port 6769, visit http://localhost:6769/ or http://127.0.0.1:6769 to access your website",
+    `Server is running on Port ${PORT}, visit http://localhost:${PORT}/ or http://127.0.0.1:${PORT} to access your website`,
   ),
 );

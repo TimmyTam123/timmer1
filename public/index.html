@@ -14,7 +14,23 @@
   </head>
 
   <body>
-    <main class="timer">
+    <form class="login view" id="login-view" hidden>
+      <input name="username" placeholder="username" autocomplete="username" required aria-label="Username" autofocus />
+      <input
+        name="password"
+        type="password"
+        placeholder="password"
+        autocomplete="current-password"
+        required
+        aria-label="Password"
+      />
+      <input name="displayName" placeholder="name (sign up only)" autocomplete="name" aria-label="Display name" />
+      <button class="btn" type="submit" value="login">log in</button>
+      <button class="btn" type="submit" value="register">sign up</button>
+      <p class="error" id="login-error" role="alert"></p>
+    </form>
+
+    <div class="timer view" id="timer-view" hidden>
       <div class="display" id="display" aria-live="off">00:00:00</div>
 
       <div class="buttons">
@@ -28,7 +44,7 @@
           </svg>
         </button>
 
-        <button id="stats" class="btn" aria-label="Stats">
+        <button id="open-stats" class="btn" aria-label="Stats">
           <svg viewBox="0 0 24 24" aria-hidden="true">
             <rect x="4" y="13" width="4" height="7" rx="0.5" />
             <rect x="10" y="9" width="4" height="11" rx="0.5" />
@@ -45,8 +61,40 @@
           </svg>
         </button>
       </div>
-    </main>
+    </div>
 
+    <div class="stats view" id="stats-view" hidden>
+      <aside class="sidebar">
+        <button class="back" id="back">← timer</button>
+        <input id="search" type="search" placeholder="search:" aria-label="Search people" autocomplete="off" />
+        <ul id="people" class="people"></ul>
+      </aside>
+
+      <section class="report">
+        <header class="report-header">
+          <span id="name" class="name"></span>
+          <span id="username" class="username"></span>
+          <div class="tabs" role="group" aria-label="Time range">
+            <button class="tab" data-range="day">Day</button>
+            <button class="tab" data-range="week" aria-pressed="true">Week</button>
+            <button class="tab" data-range="months">Months</button>
+          </div>
+          <button id="bookmark" class="bookmark" aria-label="Bookmark" aria-pressed="false">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h12v18l-6-4.5L6 21z" /></svg>
+          </button>
+        </header>
+
+        <div class="chart">
+          <h2 id="title" class="chart-title"></h2>
+          <p id="total" class="chart-total"></p>
+          <div class="chart-canvas"><canvas id="canvas"></canvas></div>
+        </div>
+      </section>
+    </div>
+
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+    <script src="js/common.js"></script>
+    <script src="js/stats.js"></script>
     <script src="js/app.js"></script>
   </body>
 </html>
