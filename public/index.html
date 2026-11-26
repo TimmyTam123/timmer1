@@ -4,6 +4,10 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>timmer</title>
+    <meta name="theme-color" content="#fcf3ec" />
+    <link rel="manifest" href="/manifest.json" />
+    <link rel="icon" href="/icons/icon.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
@@ -74,14 +78,21 @@
         <header class="report-header">
           <span id="name" class="name"></span>
           <span id="username" class="username"></span>
-          <div class="tabs" role="group" aria-label="Time range">
-            <button class="tab" data-range="day">Day</button>
-            <button class="tab" data-range="week" aria-pressed="true">Week</button>
-            <button class="tab" data-range="months">Months</button>
+          <div class="header-actions">
+            <div class="tabs" role="group" aria-label="Time range">
+              <button class="tab" data-range="day">Day</button>
+              <button class="tab" data-range="week" aria-pressed="true">Week</button>
+              <button class="tab" data-range="months">Months</button>
+            </div>
+            <button id="bookmark" class="bookmark" aria-label="Bookmark" aria-pressed="false">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h12v18l-6-4.5L6 21z" /></svg>
+            </button>
+            <span id="you-star" class="you-star" role="img" aria-label="Your account" hidden>
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M12 2.5l2.9 6 6.6.9-4.8 4.6 1.2 6.5L12 17.4l-5.9 3.1 1.2-6.5L2.5 9.4l6.6-.9z" />
+              </svg>
+            </span>
           </div>
-          <button id="bookmark" class="bookmark" aria-label="Bookmark" aria-pressed="false">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h12v18l-6-4.5L6 21z" /></svg>
-          </button>
         </header>
 
         <div class="chart">

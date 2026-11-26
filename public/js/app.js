@@ -1,6 +1,11 @@
 let me = null;
-let sessions = [];
-const isRunning = () => sessions.length > 0 && sessions.at(-1).end === null;
+let local = { sessions: {}, dirty: {} };
+const emptyLocal = () => ({ sessions: {}, dirty: {} });
+const localKey = (user) => `timmer:data:${user.id}`;
+
+const mySessions = () => Object.values(local.sessions);
+const running = () => mySessions().filter((s) => s.end === null);
+const isRunning = () => running().length > 0;
 
 function todayTotal(sessions, now) {
   return timeIn(sessions, new Date(now).setHours(0, 0, 0, 0), now);
@@ -14,53 +19,109 @@ function format(ms) {
 
 const toggle = $("toggle");
 
-async function loadSessions() {
-  const midnight = new Date().setHours(0, 0, 0, 0);
-  sessions = await api(`/api/users/${me.id}/sessions?from=${midnight}`);
-  render();
-}
-
 function render() {
-  const text = format(todayTotal(sessions, Date.now()));
+  const text = format(todayTotal(mySessions(), Date.now()));
   $("display").textContent = text;
   document.title = isRunning() ? `${text} · timmer` : "timmer";
   views.timer.classList.toggle("running", isRunning());
   toggle.setAttribute("aria-label", isRunning() ? "Pause" : "Start");
 }
 
-toggle.addEventListener("click", async () => {
-  toggle.disabled = true;
+function saveLocal() {
+  if (me) stored.set(localKey(me), local);
+}
+
+function change(session) {
+  local.sessions[session.id] = session;
+  local.dirty[session.id] = true;
+  saveLocal();
+}
+
+let syncing = false;
+
+async function sync() {
+  const ids = Object.keys(local.dirty);
+  if (syncing || !me || !ids.length) return;
+  syncing = true;
+  const sent = ids.map((id) => local.sessions[id]);
   try {
-    await api("/api/timer/toggle", { method: "POST" });
-    await loadSessions();
+    await api("/api/timer/sync", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ sessions: sent }),
+    });
+    for (const s of sent) if (local.sessions[s.id] === s) delete local.dirty[s.id];
+    saveLocal();
   } finally {
-    toggle.disabled = false;
+    syncing = false;
   }
+}
+
+async function pull() {
+  const now = new Date();
+  const since = new Date(now.getFullYear(), now.getMonth() - 11, 1).getTime();
+  const fresh = await api(`/api/users/${me.id}/sessions?from=${since}`);
+  for (const s of fresh) if (!local.dirty[s.id]) local.sessions[s.id] = s;
+  saveLocal();
+  render();
+}
+
+async function refresh() {
+  if (!me) return;
+  try {
+    await sync();
+    await pull();
+  } catch {}
+}
+
+toggle.addEventListener("click", () => {
+  const now = Date.now();
+  if (isRunning()) for (const s of running()) change({ ...s, end: now });
+  else change({ id: crypto.randomUUID(), start: now, end: null });
+  render();
+  refresh();
 });
 
 $("open-stats").addEventListener("click", openStats);
 
 $("settings").addEventListener("click", async () => {
-  if (!confirm(`Log out of ${me.username}?`)) return;
-  await api("/api/logout", { method: "POST" });
+  const unsynced = Object.keys(local.dirty).length
+    ? "\n\nSome time hasn't synced yet. It will sync the next time you log in on this device."
+    : "";
+  if (!confirm(`Log out of ${me.username}?${unsynced}`)) return;
+  try {
+    await api("/api/logout", { method: "POST" });
+  } catch {
+    alert("You're offline. Connect to the internet to log out.");
+    return;
+  }
+  stored.remove("timmer:me");
   me = null;
-  sessions = [];
+  local = emptyLocal();
   render();
   show("login");
 });
 
-window.addEventListener("focus", () => me && loadSessions());
+window.addEventListener("focus", refresh);
+window.addEventListener("online", refresh);
+setInterval(() => Object.keys(local.dirty).length && refresh(), 30000);
 
 const loginForm = views.login;
 
 loginForm.addEventListener("submit", async (e) => {
   e.preventDefault();
   const action = e.submitter?.value || "login";
-  const res = await fetch(`/api/${action}`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(Object.fromEntries(new FormData(loginForm))),
-  });
+  let res;
+  try {
+    res = await fetch(`/api/${action}`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(Object.fromEntries(new FormData(loginForm))),
+    });
+  } catch {
+    $("login-error").textContent = "You're offline. Connect to the internet to log in.";
+    return;
+  }
   if (!res.ok) {
     $("login-error").textContent = (await res.json()).error;
     return;
@@ -70,10 +131,28 @@ loginForm.addEventListener("submit", async (e) => {
   enterApp();
 });
 
+function startAs(user) {
+  me = user;
+  stored.set("timmer:me", user);
+  local = stored.get(localKey(user), emptyLocal());
+  render();
+  show("timer");
+  refresh();
+}
+
 async function enterApp() {
-  me = await api("/api/me");
-  await loadSessions();
-  await show("timer");
+  const cached = stored.get("timmer:me", null);
+  if (cached) startAs(cached);
+  try {
+    const fresh = await api("/api/me");
+    if (fresh.id !== cached?.id) startAs(fresh);
+    else stored.set("timmer:me", (me = fresh));
+  } catch {
+    if (!cached) {
+      show("login");
+      $("login-error").textContent = "You're offline. Connect to the internet to log in.";
+    }
+  }
 }
 
 enterApp();

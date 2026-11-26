@@ -5,6 +5,11 @@ const { DatabaseSync } = require("node:sqlite");
 const express = require("express");
 const db = new DatabaseSync(process.env.DB_PATH || path.join(__dirname, "database/timmer.db"));
 db.exec("PRAGMA foreign_keys = ON; PRAGMA journal_mode = WAL;");
+const sessionCols = db.prepare("SELECT name FROM pragma_table_info('stopwatch_sessions')").all();
+if (sessionCols.length && !sessionCols.some((c) => c.name === "client_id")) {
+  db.exec("ALTER TABLE stopwatch_sessions ADD COLUMN client_id TEXT");
+  db.exec("UPDATE stopwatch_sessions SET client_id = 'srv-' || id WHERE client_id IS NULL");
+}
 db.exec(fs.readFileSync(path.join(__dirname, "database/schema.sql"), "utf8"));
 
 function hashPassword(password) {
@@ -93,16 +98,31 @@ app.post("/api/logout", (req, res) => {
 });
 
 app.get("/api/me", requireLogin, (req, res) => res.json(req.user));
-app.post("/api/timer/toggle", requireLogin, (req, res) => {
-  const now = Date.now();
-  const stopped = db
-    .prepare("UPDATE stopwatch_sessions SET end_at = ? WHERE user_id = ? AND end_at IS NULL")
-    .run(now, req.user.id);
-  if (stopped.changes === 0) {
-    try {
-      db.prepare("INSERT INTO stopwatch_sessions (user_id, start_at) VALUES (?, ?)").run(req.user.id, now);
-    } catch {
-    }
+app.post("/api/timer/sync", requireLogin, (req, res) => {
+  const sessions = req.body?.sessions;
+  if (!Array.isArray(sessions) || sessions.length > 500)
+    return res.status(400).json({ error: "Expected up to 500 sessions" });
+  const isTime = (t) => Number.isSafeInteger(t) && t > 0;
+  for (const s of sessions) {
+    if (
+      typeof s?.id !== "string" ||
+      !/^[A-Za-z0-9-]{1,64}$/.test(s.id) ||
+      !isTime(s.start) ||
+      (s.end !== null && !(isTime(s.end) && s.end >= s.start))
+    )
+      return res.status(400).json({ error: "Bad session", session: s });
+  }
+  const upsert = db.prepare(
+    `INSERT INTO stopwatch_sessions (user_id, client_id, start_at, end_at) VALUES (?, ?, ?, ?)
+     ON CONFLICT (user_id, client_id) DO UPDATE SET end_at = COALESCE(excluded.end_at, end_at)`,
+  );
+  db.exec("BEGIN");
+  try {
+    for (const s of sessions) upsert.run(req.user.id, s.id, s.start, s.end);
+    db.exec("COMMIT");
+  } catch (e) {
+    db.exec("ROLLBACK");
+    throw e;
   }
   res.json({ ok: true });
 });
@@ -112,7 +132,7 @@ app.get("/api/users/:id/sessions", requireLogin, (req, res) => {
   const to = Number(req.query.to) || Number.MAX_SAFE_INTEGER;
   const rows = db
     .prepare(
-      `SELECT start_at AS start, end_at AS end FROM stopwatch_sessions
+      `SELECT client_id AS id, start_at AS start, end_at AS end FROM stopwatch_sessions
        WHERE user_id = ? AND start_at < ? AND (end_at IS NULL OR end_at > ?)
        ORDER BY start_at`,
     )

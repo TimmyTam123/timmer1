@@ -11,11 +11,13 @@ CREATE TABLE IF NOT EXISTS stopwatch_sessions (
   user_id  INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
   start_at INTEGER NOT NULL,
   end_at   INTEGER,
+  client_id TEXT,
   CHECK (end_at IS NULL OR end_at >= start_at)
 );
 
 CREATE INDEX IF NOT EXISTS idx_stopwatch_user_start ON stopwatch_sessions(user_id, start_at);
-CREATE UNIQUE INDEX IF NOT EXISTS one_running_timer ON stopwatch_sessions(user_id) WHERE end_at IS NULL;
+CREATE UNIQUE INDEX IF NOT EXISTS idx_stopwatch_client ON stopwatch_sessions(user_id, client_id);
+DROP INDEX IF EXISTS one_running_timer;
 
 CREATE TABLE IF NOT EXISTS bookmarks (
   user_id    INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,

@@ -94,7 +94,20 @@ function makeChart() {
 async function loadChart() {
   if (!chart) return;
   const r = buildRange(range);
-  const sessions = await api(`/api/users/${viewing.id}/sessions?from=${r.bounds[0]}&to=${r.bounds.at(-1)}`);
+  $("title").textContent = r.title;
+  let sessions;
+  if (viewing.id === me.id) sessions = mySessions();
+  else {
+    try {
+      sessions = await api(`/api/users/${viewing.id}/sessions?from=${r.bounds[0]}&to=${r.bounds.at(-1)}`);
+    } catch {
+      chart.data.labels = r.labels;
+      chart.data.datasets[0].data = [];
+      chart.update();
+      $("total").textContent = "You're offline. Connect to see other people's stats.";
+      return;
+    }
+  }
   const ms = r.labels.map((_, i) => timeIn(sessions, r.bounds[i], r.bounds[i + 1]));
   const per = r.unit === "hours" ? 3600000 : 60000;
 
@@ -104,7 +117,6 @@ async function loadChart() {
   chart.options.scales.y.title.text = r.unit;
   chart.update();
 
-  $("title").textContent = r.title;
   $("total").textContent = `Total: ${duration(ms.reduce((a, b) => a + b, 0))}`;
 }
 
@@ -112,6 +124,7 @@ function renderHeader() {
   $("name").textContent = viewing.display_name;
   $("username").textContent = `@${viewing.username}`;
   $("bookmark").hidden = viewing.id === me.id;
+  $("you-star").hidden = viewing.id !== me.id;
   $("bookmark").setAttribute("aria-pressed", String(!!viewing.bookmarked));
   $("bookmark").setAttribute("aria-label", viewing.bookmarked ? "Remove bookmark" : "Bookmark");
   for (const tab of document.querySelectorAll(".tab")) tab.setAttribute("aria-pressed", String(tab.dataset.range === range));
@@ -134,12 +147,22 @@ function personRow(user, icon, iconFilled) {
 
 async function renderPeople() {
   const search = $("search").value.trim();
-  const people = await api(`/api/users${search ? `?search=${encodeURIComponent(search)}` : ""}`);
+  let people = [];
+  let offline = false;
+  try {
+    people = await api(`/api/users${search ? `?search=${encodeURIComponent(search)}` : ""}`);
+  } catch {
+    offline = true;
+  }
   const rows = [personRow(me, STAR, true), ...people.map((p) => personRow(p, MARK, p.bookmarked))];
   if (!people.length) {
     const empty = document.createElement("li");
     empty.className = "empty";
-    empty.textContent = search ? "Nobody found" : "Search for people to bookmark them";
+    empty.textContent = offline
+      ? "Offline: only your own stats are available"
+      : search
+        ? "Nobody found"
+        : "Search for people to bookmark them";
     rows.push(empty);
   }
   $("people").replaceChildren(...rows);
@@ -174,7 +197,12 @@ for (const tab of document.querySelectorAll(".tab")) {
 
 $("bookmark").addEventListener("click", async () => {
   const on = !viewing.bookmarked;
-  await api(`/api/bookmarks/${viewing.id}`, { method: on ? "PUT" : "DELETE" });
+  try {
+    await api(`/api/bookmarks/${viewing.id}`, { method: on ? "PUT" : "DELETE" });
+  } catch {
+    alert("You're offline. Connect to the internet to change bookmarks.");
+    return;
+  }
   viewing.bookmarked = on ? 1 : 0;
   renderHeader();
   renderPeople();
