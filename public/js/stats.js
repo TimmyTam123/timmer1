@@ -6,6 +6,7 @@ const MARK = '<path d="M6 3h12v18l-6-4.5L6 21z"/>';
 let viewing = null;
 let range = "week";
 let chart = null;
+let unit = { per: 60000, min: 60 };
 
 function ordinal(n) {
   const s = n % 100 >= 11 && n % 100 <= 13 ? "th" : { 1: "st", 2: "nd", 3: "rd" }[n % 10] || "th";
@@ -21,7 +22,7 @@ function buildRange(name) {
     return {
       bounds: Array.from({ length: 25 }, (_, h) => new Date(y, m, d, h).getTime()),
       labels: Array.from({ length: 24 }, (_, h) => String(h)),
-      unit: "minutes",
+      unit: { per: 60000, min: 60 },
       title: `${now.toLocaleDateString(undefined, { weekday: "long" })}, ${ordinal(d)} of ${month(now)}`,
     };
   }
@@ -32,7 +33,7 @@ function buildRange(name) {
         new Date(monday.getFullYear(), monday.getMonth(), monday.getDate() + i).getTime(),
       ),
       labels: ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"],
-      unit: "hours",
+      unit: { per: 3600000, min: 8 },
       title: `Week of ${ordinal(monday.getDate())} of ${month(monday)}`,
     };
   }
@@ -42,14 +43,26 @@ function buildRange(name) {
     labels: Array.from({ length: 12 }, (_, i) =>
       new Date(y, m - 11 + i, 1).toLocaleDateString(undefined, { month: "short" }),
     ),
-    unit: "hours",
+    unit: { per: 3600000, min: 1 },
     title: `${month(first)} ${first.getFullYear()} – ${month(now)} ${y}`,
   };
 }
 
 function duration(ms) {
-  const mins = Math.round(ms / 60000);
-  return mins < 60 ? `${mins}m` : `${Math.floor(mins / 60)}h ${mins % 60}m`;
+  const secs = Math.round(ms / 1000);
+  if (secs < 60) return `${secs}s`;
+  const h = Math.floor(secs / 3600);
+  const m = Math.floor(secs / 60) % 60;
+  const s = secs % 60;
+  if (!h) return s ? `${m}m ${s}s` : `${m}m`;
+  return m ? `${h}h ${m}m` : `${h}h`;
+}
+
+function minutesLabel(totalMinutes) {
+  const h = Math.floor(totalMinutes / 60);
+  const m = totalMinutes % 60;
+  if (!h) return `${m}m`;
+  return m ? `${h}h ${m}m` : `${h}h`;
 }
 
 function makeChart() {
@@ -83,8 +96,7 @@ function makeChart() {
           beginAtZero: true,
           grid: { color: "rgba(140, 110, 96, 0.2)" },
           border: { display: false },
-          ticks: { color: ink, precision: 0 },
-          title: { display: true, color: ink },
+          ticks: { color: ink, callback: (v) => (v === 0 ? "0" : minutesLabel(Math.round((v * unit.per) / 60000))) },
         },
       },
     },
@@ -109,15 +121,15 @@ async function loadChart() {
     }
   }
   const ms = r.labels.map((_, i) => timeIn(sessions, r.bounds[i], r.bounds[i + 1]));
-  const per = r.unit === "hours" ? 3600000 : 60000;
+  unit = r.unit;
 
   chart.data.labels = r.labels;
-  chart.data.datasets[0].data = ms.map((v) => +(v / per).toFixed(2));
+  chart.data.datasets[0].data = ms.map((v) => v / unit.per);
+  chart.options.scales.y.suggestedMax = unit.min;
   chart.data.datasets[0].ms = ms;
-  chart.options.scales.y.title.text = r.unit;
   chart.update();
 
-  $("total").textContent = `Total: ${duration(ms.reduce((a, b) => a + b, 0))}`;
+  $("total").textContent = `Total: ${duration(timeIn(sessions, r.bounds[0], r.bounds.at(-1)))}`;
 }
 
 function renderHeader() {
