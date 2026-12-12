@@ -1,10 +1,38 @@
-:root {
+:root,
+[data-scheme="cream"] {
   --bg: #fcf3ec;
   --dot: #e4d3c6;
   --frame: #ffeee0;
   --panel: #ffe9d6;
   --panel-hover: #ffe1c9;
   --ink: #8c6e60;
+  --bar: #fcf3ec;
+  --bar-hover: #ffffff;
+  --grid: rgba(140, 110, 96, 0.2);
+}
+
+[data-scheme="sage"] {
+  --bg: #f2f5ee;
+  --dot: #d2dccb;
+  --frame: #e8efe2;
+  --panel: #dde8d5;
+  --panel-hover: #d1dfc7;
+  --ink: #566a4e;
+  --bar: #f7faf4;
+  --bar-hover: #ffffff;
+  --grid: rgba(86, 106, 78, 0.2);
+}
+
+[data-scheme="dusk"] {
+  --bg: #221d1b;
+  --dot: #3d3430;
+  --frame: #2b2522;
+  --panel: #352d29;
+  --panel-hover: #40362f;
+  --ink: #ecd9ca;
+  --bar: #ecd9ca;
+  --bar-hover: #fff6ee;
+  --grid: rgba(236, 217, 202, 0.15);
 }
 
 * {
@@ -444,4 +472,186 @@ a.btn {
   fill: none;
   stroke: currentColor;
   stroke-width: 1.6;
+}
+
+.settings {
+  width: min(400px, calc(100vw - 32px));
+  margin: auto;
+  padding: 12px;
+  border: none;
+  border-radius: 14px;
+  background: var(--frame);
+  color: var(--ink);
+  font-family: inherit;
+  transform-origin: var(--origin-x, 50%) var(--origin-y, 50%);
+}
+
+.settings[open] {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  animation: settings-in 220ms ease-out;
+}
+
+.settings.closing {
+  animation: settings-out 180ms ease-in forwards;
+}
+
+.settings::backdrop {
+  background: rgba(0, 0, 0, 0.25);
+  animation: backdrop-in 220ms ease-out;
+}
+
+.settings.closing::backdrop {
+  animation: backdrop-in 180ms ease-in reverse forwards;
+}
+
+@keyframes settings-in {
+  from {
+    opacity: 0;
+    transform: scale(0.3);
+  }
+}
+
+@keyframes settings-out {
+  to {
+    opacity: 0;
+    transform: scale(0.3);
+  }
+}
+
+@keyframes backdrop-in {
+  from {
+    opacity: 0;
+  }
+}
+
+.settings-row,
+.settings-btn {
+  width: 100%;
+  border: none;
+  border-radius: 10px;
+  background: var(--panel);
+  color: var(--ink);
+  font: inherit;
+  font-size: 21px;
+}
+
+.settings-account {
+  display: flex;
+  align-items: baseline;
+  gap: 14px;
+  padding: 18px 20px;
+}
+
+.schemes {
+  display: flex;
+  gap: 10px;
+  padding: 10px;
+}
+
+.swatch {
+  flex: 1;
+  padding: 0;
+  border: none;
+  border-radius: 8px;
+  background: none;
+  cursor: pointer;
+}
+
+.swatch-preview {
+  display: grid;
+  place-items: center;
+  height: 64px;
+  border-radius: 8px;
+  background-color: var(--bg);
+  background-image: radial-gradient(var(--dot) 1.2px, transparent 1.2px);
+  background-size: 11px 11px;
+}
+
+.swatch-chip {
+  display: grid;
+  place-items: center;
+  width: 46%;
+  height: 46%;
+  border-radius: 5px;
+  background: var(--panel);
+  box-shadow: 0 0 0 3px var(--frame);
+}
+
+.swatch-chip::after {
+  content: "";
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--ink);
+}
+
+.swatch[aria-pressed="true"] {
+  outline: 3px solid var(--ink);
+  outline-offset: 2px;
+}
+
+.swatch:focus-visible,
+.settings-btn:focus-visible,
+.settings input:focus-visible,
+.settings button:focus-visible {
+  outline: 3px solid var(--ink);
+  outline-offset: 2px;
+}
+
+.settings-btn {
+  height: 64px;
+  cursor: pointer;
+}
+
+.settings-btn:hover {
+  background: var(--panel-hover);
+}
+
+.delete-form {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px;
+  font-size: 16px;
+}
+
+.delete-form input {
+  height: 48px;
+  padding: 0 14px;
+  border: none;
+  border-radius: 8px;
+  background: var(--bg);
+  color: var(--ink);
+  font: inherit;
+}
+
+.delete-actions {
+  display: flex;
+  gap: 10px;
+}
+
+.delete-actions button {
+  flex: 1;
+  height: 44px;
+  border: none;
+  border-radius: 8px;
+  background: var(--bg);
+  color: var(--ink);
+  font: inherit;
+  cursor: pointer;
+}
+
+.delete-actions .danger {
+  background: #b4473d;
+  color: #fff;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .settings[open],
+  .settings.closing,
+  .settings::backdrop {
+    animation-duration: 1ms;
+  }
 }

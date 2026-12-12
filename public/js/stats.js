@@ -76,8 +76,8 @@ function makeChart() {
         {
           data: [],
           ms: [],
-          backgroundColor: css("--bg"),
-          hoverBackgroundColor: "#fff",
+          backgroundColor: css("--bar"),
+          hoverBackgroundColor: css("--bar-hover"),
           borderRadius: { topLeft: 14, topRight: 14 },
           borderSkipped: false,
         },
@@ -94,13 +94,26 @@ function makeChart() {
         x: { grid: { display: false }, border: { color: ink }, ticks: { color: ink } },
         y: {
           beginAtZero: true,
-          grid: { color: "rgba(140, 110, 96, 0.2)" },
+          grid: { color: css("--grid") },
           border: { display: false },
           ticks: { color: ink, callback: (v) => (v === 0 ? "0" : minutesLabel(Math.round((v * unit.per) / 60000))) },
         },
       },
     },
   });
+}
+
+function paintChart() {
+  if (!chart) return;
+  const ink = css("--ink");
+  const bars = chart.data.datasets[0];
+  bars.backgroundColor = css("--bar");
+  bars.hoverBackgroundColor = css("--bar-hover");
+  chart.options.scales.x.border.color = ink;
+  chart.options.scales.x.ticks.color = ink;
+  chart.options.scales.y.ticks.color = ink;
+  chart.options.scales.y.grid.color = css("--grid");
+  chart.update("none");
 }
 
 async function loadChart() {

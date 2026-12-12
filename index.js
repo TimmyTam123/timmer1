@@ -98,6 +98,15 @@ app.post("/api/logout", (req, res) => {
 });
 
 app.get("/api/me", requireLogin, (req, res) => res.json(req.user));
+
+app.delete("/api/me", requireLogin, (req, res) => {
+  const { password } = req.body || {};
+  const { password_hash } = db.prepare("SELECT password_hash FROM users WHERE id = ?").get(req.user.id);
+  if (typeof password !== "string" || !checkPassword(password, password_hash))
+    return res.status(403).json({ error: "Wrong password" });
+  db.prepare("DELETE FROM users WHERE id = ?").run(req.user.id);
+  res.clearCookie("token").json({ ok: true });
+});
 app.post("/api/timer/sync", requireLogin, (req, res) => {
   const sessions = req.body?.sessions;
   if (!Array.isArray(sessions) || sessions.length > 500)

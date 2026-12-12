@@ -15,6 +15,12 @@
       rel="stylesheet"
     />
     <link rel="stylesheet" href="css/style.css" />
+    <script>
+      try {
+        const scheme = JSON.parse(localStorage.getItem("timmer:scheme"));
+        if (scheme) document.documentElement.dataset.scheme = scheme;
+      } catch {}
+    </script>
   </head>
 
   <body>
@@ -102,6 +108,46 @@
         </div>
       </section>
     </div>
+
+    <dialog class="settings" id="settings-dialog" aria-label="Settings">
+      <div class="settings-row settings-account">
+        <span id="settings-name" class="name"></span>
+        <span id="settings-username" class="username"></span>
+      </div>
+
+      <div class="settings-row schemes" role="group" aria-label="Colour scheme">
+        <button class="swatch" data-pick="cream" aria-label="Cream" title="Cream">
+          <span class="swatch-preview" data-scheme="cream"><span class="swatch-chip"></span></span>
+        </button>
+        <button class="swatch" data-pick="sage" aria-label="Sage" title="Sage">
+          <span class="swatch-preview" data-scheme="sage"><span class="swatch-chip"></span></span>
+        </button>
+        <button class="swatch" data-pick="dusk" aria-label="Dusk" title="Dusk">
+          <span class="swatch-preview" data-scheme="dusk"><span class="swatch-chip"></span></span>
+        </button>
+      </div>
+
+      <button class="settings-btn" id="delete-account">Delete account</button>
+      <form class="settings-row delete-form" id="delete-form" hidden>
+        <p>This deletes your account and all your recorded time. It can't be undone.</p>
+        <input name="username" autocomplete="username" hidden />
+        <input
+          name="password"
+          type="password"
+          placeholder="password to confirm"
+          autocomplete="current-password"
+          required
+          aria-label="Password to confirm"
+        />
+        <div class="delete-actions">
+          <button type="button" id="delete-cancel">Cancel</button>
+          <button type="submit" class="danger">Delete forever</button>
+        </div>
+        <p class="error" id="delete-error" role="alert"></p>
+      </form>
+
+      <button class="settings-btn" id="sign-out">Sign out</button>
+    </dialog>
 
     <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
     <script src="js/common.js"></script>
