@@ -32,8 +32,26 @@ function startLogin(res, userId) {
     userId,
     Date.now() + LOGIN_DAYS * 86400000,
   );
-  res.cookie("token", token, { httpOnly: true, sameSite: "lax", maxAge: LOGIN_DAYS * 86400000 });
+  res.cookie("token", token, { httpOnly: true, sameSite: "lax", secure: res.req.secure, maxAge: LOGIN_DAYS * 86400000 });
 }
+
+const failures = new Map();
+const MAX_TRIES = 5;
+const LOCK_MS = 15 * 60000;
+
+function lockedOut(key) {
+  const f = failures.get(key);
+  return f && f.count >= MAX_TRIES && Date.now() - f.at < LOCK_MS;
+}
+
+function failedTry(key) {
+  const now = Date.now();
+  if (failures.size > 10000) for (const [k, f] of failures) if (now - f.at >= LOCK_MS) failures.delete(k);
+  const f = failures.get(key);
+  failures.set(key, { count: f && now - f.at < LOCK_MS ? f.count + 1 : 1, at: now });
+}
+
+const TOO_MANY = { error: "Too many wrong tries. Wait 15 minutes and try again." };
 
 const tokenFrom = (req) => /(?:^|;\s*)token=([a-f0-9]{64})/.exec(req.headers.cookie || "")?.[1];
 
@@ -84,9 +102,14 @@ app.post("/api/register", (req, res) => {
 
 app.post("/api/login", (req, res) => {
   const { username, password } = req.body;
+  const key = `${req.ip}|${String(username || "").toLowerCase()}`;
+  if (lockedOut(key)) return res.status(429).json(TOO_MANY);
   const user = db.prepare("SELECT id, password_hash FROM users WHERE username = ?").get(String(username || ""));
-  if (!user || typeof password !== "string" || !checkPassword(password, user.password_hash))
+  if (!user || typeof password !== "string" || !checkPassword(password, user.password_hash)) {
+    failedTry(key);
     return res.status(401).json({ error: "Wrong username or password" });
+  }
+  failures.delete(key);
   startLogin(res, user.id);
   res.json({ ok: true });
 });
@@ -101,9 +124,13 @@ app.get("/api/me", requireLogin, (req, res) => res.json(req.user));
 
 app.delete("/api/me", requireLogin, (req, res) => {
   const { password } = req.body || {};
+  const key = `delete|${req.user.id}`;
+  if (lockedOut(key)) return res.status(429).json(TOO_MANY);
   const { password_hash } = db.prepare("SELECT password_hash FROM users WHERE id = ?").get(req.user.id);
-  if (typeof password !== "string" || !checkPassword(password, password_hash))
+  if (typeof password !== "string" || !checkPassword(password, password_hash)) {
+    failedTry(key);
     return res.status(403).json({ error: "Wrong password" });
+  }
   db.prepare("DELETE FROM users WHERE id = ?").run(req.user.id);
   res.clearCookie("token").json({ ok: true });
 });

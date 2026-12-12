@@ -2,9 +2,9 @@
 [data-scheme="cream"] {
   --bg: #fcf3ec;
   --dot: #e4d3c6;
-  --frame: #ffeee0;
-  --panel: #ffe9d6;
-  --panel-hover: #ffe1c9;
+  --frame: #fce5d3;
+  --panel: #ffddbf;
+  --panel-hover: #ffd4b2;
   --ink: #8c6e60;
   --bar: #fcf3ec;
   --bar-hover: #ffffff;
@@ -14,9 +14,9 @@
 [data-scheme="sage"] {
   --bg: #f2f5ee;
   --dot: #d2dccb;
-  --frame: #e8efe2;
-  --panel: #dde8d5;
-  --panel-hover: #d1dfc7;
+  --frame: #dce7d3;
+  --panel: #d1e0c6;
+  --panel-hover: #c5d7b8;
   --ink: #566a4e;
   --bar: #f7faf4;
   --bar-hover: #ffffff;

@@ -30,3 +30,5 @@ november 26th: did my englsih, listened to mendellsohn's violin concerto and sch
 Nomeber 30th: finished wireframe for the most part
 
 devember 9th: fixed the y axis for the graphs for the most part.
+
+december 12th 11pm - december 13th 2am: finished docyumentation
