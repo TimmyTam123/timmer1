@@ -25,6 +25,7 @@ function render() {
   document.title = isRunning() ? `${text} · timmer` : "timmer";
   views.timer.classList.toggle("running", isRunning());
   toggle.setAttribute("aria-label", isRunning() ? "Pause" : "Start");
+  toggle.title = toggle.getAttribute("aria-label");
 }
 
 function saveLocal() {
@@ -40,18 +41,20 @@ function change(session) {
 let syncing = false;
 
 async function sync() {
-  const ids = Object.keys(local.dirty);
-  if (syncing || !me || !ids.length) return;
+  if (syncing || !me) return;
   syncing = true;
-  const sent = ids.map((id) => local.sessions[id]);
   try {
-    await api("/api/timer/sync", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ sessions: sent }),
-    });
-    for (const s of sent) if (local.sessions[s.id] === s) delete local.dirty[s.id];
-    saveLocal();
+    let ids;
+    while ((ids = Object.keys(local.dirty).slice(0, 500)).length) {
+      const sent = ids.map((id) => local.sessions[id]);
+      await api("/api/timer/sync", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ sessions: sent }),
+      });
+      for (const s of sent) if (local.sessions[s.id] === s) delete local.dirty[s.id];
+      saveLocal();
+    }
   } finally {
     syncing = false;
   }
@@ -201,6 +204,12 @@ const loginForm = views.login;
 loginForm.addEventListener("submit", async (e) => {
   e.preventDefault();
   const action = e.submitter?.value || "login";
+  const name = loginForm.displayName;
+  if (action === "register" && name.hidden) {
+    name.hidden = false;
+    name.focus();
+    return;
+  }
   let res;
   try {
     res = await fetch(`/api/${action}`, {
@@ -217,6 +226,7 @@ loginForm.addEventListener("submit", async (e) => {
     return;
   }
   loginForm.reset();
+  loginForm.displayName.hidden = true;
   $("login-error").textContent = "";
   enterApp();
 });

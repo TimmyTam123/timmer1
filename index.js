@@ -11,6 +11,8 @@ if (sessionCols.length && !sessionCols.some((c) => c.name === "client_id")) {
   db.exec("UPDATE stopwatch_sessions SET client_id = 'srv-' || id WHERE client_id IS NULL");
 }
 db.exec(fs.readFileSync(path.join(__dirname, "database/schema.sql"), "utf8"));
+const fold = (s) => String(s ?? "").normalize("NFC").toLowerCase();
+db.function("fold", { deterministic: true }, fold);
 
 function hashPassword(password) {
   const salt = crypto.randomBytes(16).toString("hex");
@@ -79,13 +81,17 @@ app.get("/", function (req, res) {
 });
 
 app.post("/api/register", (req, res) => {
-  const { username, password } = req.body;
-  const displayName = String(req.body.displayName || username || "").trim();
-  if (!/^[a-zA-Z0-9_]{3,20}$/.test(username || ""))
+  const username = String(req.body.username ?? "").normalize("NFC");
+  const { password } = req.body;
+  const displayName = String(req.body.displayName || username).trim();
+  if (!/^[\p{L}\p{N}_]{3,20}$/u.test(username))
     return res.status(400).json({ error: "Username must be 3–20 letters, numbers or _" });
   if (typeof password !== "string" || password.length < 8)
     return res.status(400).json({ error: "Password must be at least 8 characters" });
-  if (displayName.length > 40) return res.status(400).json({ error: "Name is too long" });
+  if (displayName.length > 64) return res.status(400).json({ error: "Name is too long" });
+
+  if (db.prepare("SELECT 1 FROM users WHERE fold(username) = ?").get(fold(username)))
+    return res.status(409).json({ error: "That username is taken" });
 
   try {
     const { lastInsertRowid } = db
@@ -102,9 +108,9 @@ app.post("/api/register", (req, res) => {
 
 app.post("/api/login", (req, res) => {
   const { username, password } = req.body;
-  const key = `${req.ip}|${String(username || "").toLowerCase()}`;
+  const key = `${req.ip}|${fold(username)}`;
   if (lockedOut(key)) return res.status(429).json(TOO_MANY);
-  const user = db.prepare("SELECT id, password_hash FROM users WHERE username = ?").get(String(username || ""));
+  const user = db.prepare("SELECT id, password_hash FROM users WHERE fold(username) = ?").get(fold(username));
   if (!user || typeof password !== "string" || !checkPassword(password, user.password_hash)) {
     failedTry(key);
     return res.status(401).json({ error: "Wrong username or password" });
@@ -178,13 +184,14 @@ app.get("/api/users/:id/sessions", requireLogin, (req, res) => {
 
 app.get("/api/users", requireLogin, (req, res) => {
   const search = String(req.query.search || "").trim();
+  const pattern = `%${search.replace(/[\\%_]/g, "\\$&")}%`;
   const select = `SELECT u.id, u.username, u.display_name,
                     EXISTS (SELECT 1 FROM bookmarks WHERE user_id = ? AND target_id = u.id) AS bookmarked
                   FROM users u`;
   const rows = search
     ? db
-        .prepare(`${select} WHERE u.id != ? AND (u.username LIKE ? OR u.display_name LIKE ?) ORDER BY u.username LIMIT 20`)
-        .all(req.user.id, req.user.id, `%${search}%`, `%${search}%`)
+        .prepare(`${select} WHERE u.id != ? AND (u.username LIKE ? ESCAPE '\\' OR u.display_name LIKE ? ESCAPE '\\') ORDER BY u.username LIMIT 20`)
+        .all(req.user.id, req.user.id, pattern, pattern)
     : db
         .prepare(`${select} JOIN bookmarks b ON b.target_id = u.id AND b.user_id = ? ORDER BY b.created_at`)
         .all(req.user.id, req.user.id);

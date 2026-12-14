@@ -18,7 +18,7 @@ function show(name) {
     next.getBoundingClientRect();
     next.classList.remove("faded");
     currentView = next;
-    next.querySelector("[autofocus]")?.focus();
+    (next.querySelector("[autofocus]") ?? next).focus();
   });
   return viewQueue;
 }

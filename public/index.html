@@ -4,6 +4,10 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>timmer</title>
+    <meta
+      name="description"
+      content="A daily stopwatch that resets every midnight. See your time by day, week and month, bookmark friends to see theirs, and keep timing offline."
+    />
     <meta name="theme-color" content="#fcf3ec" />
     <link rel="manifest" href="/manifest.json" />
     <link rel="icon" href="/icons/icon.svg" type="image/svg+xml" />
@@ -24,90 +28,92 @@
   </head>
 
   <body>
-    <form class="login view" id="login-view" hidden>
-      <input name="username" placeholder="username" autocomplete="username" required aria-label="Username" autofocus />
-      <input
-        name="password"
-        type="password"
-        placeholder="password"
-        autocomplete="current-password"
-        required
-        aria-label="Password"
-      />
-      <input name="displayName" placeholder="name (sign up only)" autocomplete="name" aria-label="Display name" />
-      <button class="btn" type="submit" value="login">log in</button>
-      <button class="btn" type="submit" value="register">sign up</button>
-      <p class="error" id="login-error" role="alert"></p>
-    </form>
+    <main>
+      <form class="login view" id="login-view" hidden>
+        <input name="username" placeholder="username" autocomplete="username" required aria-label="Username" autofocus />
+        <input
+          name="password"
+          type="password"
+          placeholder="password"
+          autocomplete="current-password"
+          required
+          aria-label="Password"
+        />
+        <input name="displayName" placeholder="your name (optional)" autocomplete="name" aria-label="Your name (optional)" hidden />
+        <button class="btn" type="submit" value="login">log in</button>
+        <button class="btn" type="submit" value="register">sign up</button>
+        <p class="error" id="login-error" role="alert"></p>
+      </form>
 
-    <div class="timer view" id="timer-view" hidden>
-      <div class="display" id="display" aria-live="off">00:00:00</div>
+      <div class="timer view" id="timer-view" role="region" aria-label="Timer" tabindex="-1" hidden>
+        <div class="display" id="display" aria-live="off">00:00:00</div>
 
-      <div class="buttons">
-        <button id="toggle" class="btn" aria-label="Start">
-          <svg class="icon-play" viewBox="0 0 24 24" aria-hidden="true">
-            <path d="M7 4.5v15a1 1 0 0 0 1.5.86l12-7.5a1 1 0 0 0 0-1.72l-12-7.5A1 1 0 0 0 7 4.5z" />
-          </svg>
-          <svg class="icon-pause" viewBox="0 0 24 24" aria-hidden="true">
-            <rect x="6" y="4" width="4.5" height="16" rx="1.2" />
-            <rect x="13.5" y="4" width="4.5" height="16" rx="1.2" />
-          </svg>
-        </button>
+        <div class="buttons">
+          <button id="toggle" class="btn" aria-label="Start">
+            <svg class="icon-play" viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M7 4.5v15a1 1 0 0 0 1.5.86l12-7.5a1 1 0 0 0 0-1.72l-12-7.5A1 1 0 0 0 7 4.5z" />
+            </svg>
+            <svg class="icon-pause" viewBox="0 0 24 24" aria-hidden="true">
+              <rect x="6" y="4" width="4.5" height="16" rx="1.2" />
+              <rect x="13.5" y="4" width="4.5" height="16" rx="1.2" />
+            </svg>
+          </button>
 
-        <button id="open-stats" class="btn" aria-label="Stats">
-          <svg viewBox="0 0 24 24" aria-hidden="true">
-            <rect x="4" y="13" width="4" height="7" rx="0.5" />
-            <rect x="10" y="9" width="4" height="11" rx="0.5" />
-            <rect x="16" y="4" width="4" height="16" rx="0.5" />
-          </svg>
-        </button>
+          <button id="open-stats" class="btn" aria-label="Stats" title="Stats">
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <rect x="4" y="13" width="4" height="7" rx="0.5" />
+              <rect x="10" y="9" width="4" height="11" rx="0.5" />
+              <rect x="16" y="4" width="4" height="16" rx="0.5" />
+            </svg>
+          </button>
 
-        <button id="settings" class="btn" aria-label="Settings">
-          <svg viewBox="0 0 24 24" class="outline" aria-hidden="true">
-            <path
-              d="M10.3 3h3.4l.5 2.4 1.6.9 2.3-.8 1.7 2.9-1.8 1.6v1.9l1.8 1.6-1.7 2.9-2.3-.8-1.6.9-.5 2.4h-3.4l-.5-2.4-1.6-.9-2.3.8-1.7-2.9 1.8-1.6v-1.9L4.2 8.4l1.7-2.9 2.3.8 1.6-.9z"
-            />
-            <circle cx="12" cy="12" r="3" />
-          </svg>
-        </button>
-      </div>
-    </div>
-
-    <div class="stats view" id="stats-view" hidden>
-      <aside class="sidebar">
-        <button class="back" id="back">← timer</button>
-        <input id="search" type="search" placeholder="search:" aria-label="Search people" autocomplete="off" />
-        <ul id="people" class="people"></ul>
-      </aside>
-
-      <section class="report">
-        <header class="report-header">
-          <span id="name" class="name"></span>
-          <span id="username" class="username"></span>
-          <div class="header-actions">
-            <div class="tabs" role="group" aria-label="Time range">
-              <button class="tab" data-range="day">Day</button>
-              <button class="tab" data-range="week" aria-pressed="true">Week</button>
-              <button class="tab" data-range="months">Months</button>
-            </div>
-            <button id="bookmark" class="bookmark" aria-label="Bookmark" aria-pressed="false">
-              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h12v18l-6-4.5L6 21z" /></svg>
-            </button>
-            <span id="you-star" class="you-star" role="img" aria-label="Your account" hidden>
-              <svg viewBox="0 0 24 24" aria-hidden="true">
-                <path d="M12 2.5l2.9 6 6.6.9-4.8 4.6 1.2 6.5L12 17.4l-5.9 3.1 1.2-6.5L2.5 9.4l6.6-.9z" />
-              </svg>
-            </span>
-          </div>
-        </header>
-
-        <div class="chart">
-          <h2 id="title" class="chart-title"></h2>
-          <p id="total" class="chart-total"></p>
-          <div class="chart-canvas"><canvas id="canvas"></canvas></div>
+          <button id="settings" class="btn" aria-label="Settings" title="Settings">
+            <svg viewBox="0 0 24 24" class="outline" aria-hidden="true">
+              <path
+                d="M10.3 3h3.4l.5 2.4 1.6.9 2.3-.8 1.7 2.9-1.8 1.6v1.9l1.8 1.6-1.7 2.9-2.3-.8-1.6.9-.5 2.4h-3.4l-.5-2.4-1.6-.9-2.3.8-1.7-2.9 1.8-1.6v-1.9L4.2 8.4l1.7-2.9 2.3.8 1.6-.9z"
+              />
+              <circle cx="12" cy="12" r="3" />
+            </svg>
+          </button>
         </div>
-      </section>
-    </div>
+      </div>
+
+      <div class="stats view" id="stats-view" role="region" aria-label="Stats" tabindex="-1" hidden>
+        <aside class="sidebar">
+          <button class="back" id="back">← timer</button>
+          <input id="search" type="search" placeholder="search:" aria-label="Search people" autocomplete="off" />
+          <ul id="people" class="people"></ul>
+        </aside>
+
+        <section class="report">
+          <header class="report-header">
+            <span id="name" class="name"></span>
+            <span id="username" class="username"></span>
+            <div class="header-actions">
+              <div class="tabs" role="group" aria-label="Time range">
+                <button class="tab" data-range="day">Day</button>
+                <button class="tab" data-range="week" aria-pressed="true">Week</button>
+                <button class="tab" data-range="months">Months</button>
+              </div>
+              <button id="bookmark" class="bookmark" aria-label="Bookmark" aria-pressed="false">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h12v18l-6-4.5L6 21z" /></svg>
+              </button>
+              <span id="you-star" class="you-star" role="img" aria-label="Your account" title="Your account" hidden>
+                <svg viewBox="0 0 24 24" aria-hidden="true">
+                  <path d="M12 2.5l2.9 6 6.6.9-4.8 4.6 1.2 6.5L12 17.4l-5.9 3.1 1.2-6.5L2.5 9.4l6.6-.9z" />
+                </svg>
+              </span>
+            </div>
+          </header>
+
+          <div class="chart">
+            <h2 id="title" class="chart-title"></h2>
+            <p id="total" class="chart-total"></p>
+            <div class="chart-canvas"><canvas id="canvas" role="img"></canvas></div>
+          </div>
+        </section>
+      </div>
+    </main>
 
     <dialog class="settings" id="settings-dialog" aria-label="Settings">
       <div class="settings-row settings-account">

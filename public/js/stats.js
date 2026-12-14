@@ -7,6 +7,7 @@ let viewing = null;
 let range = "week";
 let chart = null;
 let unit = { per: 60000, min: 60 };
+const LANG = "en-GB";
 
 function ordinal(n) {
   const s = n % 100 >= 11 && n % 100 <= 13 ? "th" : { 1: "st", 2: "nd", 3: "rd" }[n % 10] || "th";
@@ -16,14 +17,14 @@ function ordinal(n) {
 function buildRange(name) {
   const now = new Date();
   const [y, m, d] = [now.getFullYear(), now.getMonth(), now.getDate()];
-  const month = (date) => date.toLocaleDateString(undefined, { month: "long" });
+  const month = (date) => date.toLocaleDateString(LANG, { month: "long" });
 
   if (name === "day") {
     return {
       bounds: Array.from({ length: 25 }, (_, h) => new Date(y, m, d, h).getTime()),
       labels: Array.from({ length: 24 }, (_, h) => String(h)),
       unit: { per: 60000, min: 60 },
-      title: `${now.toLocaleDateString(undefined, { weekday: "long" })}, ${ordinal(d)} of ${month(now)}`,
+      title: `${now.toLocaleDateString(LANG, { weekday: "long" })}, ${ordinal(d)} of ${month(now)}`,
     };
   }
   if (name === "week") {
@@ -41,7 +42,7 @@ function buildRange(name) {
   return {
     bounds: Array.from({ length: 13 }, (_, i) => new Date(y, m - 11 + i, 1).getTime()),
     labels: Array.from({ length: 12 }, (_, i) =>
-      new Date(y, m - 11 + i, 1).toLocaleDateString(undefined, { month: "short" }),
+      new Date(y, m - 11 + i, 1).toLocaleDateString(LANG, { month: "short" }),
     ),
     unit: { per: 3600000, min: 1 },
     title: `${month(first)} ${first.getFullYear()} – ${month(now)} ${y}`,
@@ -130,6 +131,7 @@ async function loadChart() {
       chart.data.datasets[0].data = [];
       chart.update();
       $("total").textContent = "You're offline. Connect to see other people's stats.";
+      $("canvas").setAttribute("aria-label", "No chart while offline");
       return;
     }
   }
@@ -143,6 +145,10 @@ async function loadChart() {
   chart.update();
 
   $("total").textContent = `Total: ${duration(timeIn(sessions, r.bounds[0], r.bounds.at(-1)))}`;
+  $("canvas").setAttribute(
+    "aria-label",
+    r.labels.map((label, i) => `${label}${range === "day" ? ":00" : ""}: ${ms[i] ? duration(ms[i]) : "none"}`).join(", "),
+  );
 }
 
 function renderHeader() {
@@ -152,6 +158,7 @@ function renderHeader() {
   $("you-star").hidden = viewing.id !== me.id;
   $("bookmark").setAttribute("aria-pressed", String(!!viewing.bookmarked));
   $("bookmark").setAttribute("aria-label", viewing.bookmarked ? "Remove bookmark" : "Bookmark");
+  $("bookmark").title = $("bookmark").getAttribute("aria-label");
   for (const tab of document.querySelectorAll(".tab")) tab.setAttribute("aria-pressed", String(tab.dataset.range === range));
 }
 
